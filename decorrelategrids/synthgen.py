@@ -61,6 +61,12 @@ def copernicus_metadata(product: str = "glo90") -> dict[str, str]:
     }
 
 
+def _ensure_copernicus_metadata(attrs: dict, product: str = "glo90") -> None:
+    """Fill missing Copernicus metadata keys without overwriting existing values."""
+    for key, value in copernicus_metadata(product).items():
+        attrs.setdefault(key, value)
+
+
 def _validate_dem_dataarray(da: xr.DataArray) -> xr.DataArray:
     """Validate that a loaded DEM is 2D with uniform ('y', 'x') coordinates."""
     if da.ndim != 2:
@@ -101,16 +107,14 @@ def fetch_copernicus_sample(
         if not local_path.exists():
             raise FileNotFoundError(f"DEM file not found: {local_path}")
         da = _validate_dem_dataarray(xr.load_dataarray(local_path))
-        if "attribution" not in da.attrs:
-            da.attrs.update(copernicus_metadata("glo90"))
+        _ensure_copernicus_metadata(da.attrs, "glo90")
         return da
 
     if isinstance(region, Path) or (
         isinstance(region, str) and Path(region).suffix in {".nc", ".grd"} and Path(region).exists()
     ):
         da = _validate_dem_dataarray(xr.load_dataarray(Path(region)))
-        if "attribution" not in da.attrs:
-            da.attrs.update(copernicus_metadata("glo90"))
+        _ensure_copernicus_metadata(da.attrs, "glo90")
         return da
 
     if region not in COPERNICUS_PRESETS:
@@ -133,9 +137,7 @@ def fetch_copernicus_sample(
         path=target_dir,
     )
     da = _validate_dem_dataarray(xr.load_dataarray(retrieved))
-    meta = copernicus_metadata(preset.get("product", "glo90"))
-    for k, v in meta.items():
-        da.attrs.setdefault(k, v)
+    _ensure_copernicus_metadata(da.attrs, preset.get("product", "glo90"))
     return da
 
 
@@ -458,8 +460,7 @@ def synthgen(
         y = dem_da.y.values.astype(np.float64)
         b_clean = dem_da.values.astype(np.float64)
         extra_attrs = {k: v for k, v in dem_da.attrs.items() if k in {"source", "attribution", "disclaimer", "crs"}}
-        if "attribution" not in extra_attrs:
-            extra_attrs.update(copernicus_metadata("glo90"))
+        _ensure_copernicus_metadata(extra_attrs, "glo90")
     else:
         raise ValueError(f"Unknown source {source!r}; expected 'synthetic' or 'copernicus'.")
 

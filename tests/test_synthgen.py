@@ -202,6 +202,28 @@ def test_copernicus_local_dem_and_attribution(tmp_path):
     assert np.allclose(A2.values, A.values, equal_nan=True)
 
 
+def test_copernicus_partial_metadata_filled_independently(tmp_path):
+    dem_file = tmp_path / "partial_meta.nc"
+    lon = np.linspace(12.8, 13.0, 10)
+    lat = np.linspace(46.2, 46.0, 10)
+    custom_attribution = "Custom Copernicus WorldDEM-30 attribution"
+    da = xr.DataArray(
+        np.zeros((10, 10), dtype=np.float32),
+        dims=("y", "x"),
+        coords={"y": ("y", lat), "x": ("x", lon)},
+        name="elevation",
+        attrs={"attribution": custom_attribution, "crs": "EPSG:4326"},
+    )
+    da.to_netcdf(dem_file, format="NETCDF4")
+
+    for kwargs in ({"dem_path": dem_file}, {"copernicus_region": dem_file}):
+        A, B, gt = synthgen(source="copernicus", seed=1, **kwargs)
+        for obj in (A, B, gt):
+            assert obj.attrs["attribution"] == custom_attribution
+            assert obj.attrs["disclaimer"] == COPERNICUS_DISCLAIMER
+            assert "source" in obj.attrs
+
+
 def test_copernicus_pooch_fetch_mocked(tmp_path, monkeypatch):
     dem_file = _write_fake_copernicus_nc(tmp_path / "cached_preset.nc")
     captured = {}
