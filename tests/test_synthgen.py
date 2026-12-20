@@ -320,3 +320,26 @@ def test_build_sample_tile_urls():
             "Copernicus_DSM_COG_10_S02_00_W017_00_DEM.tif",
         ),
     ]
+
+
+def test_build_sample_download_tile_atomic(tmp_path, monkeypatch):
+    build_sample = _load_build_sample_module()
+    dest = tmp_path / "tile.tif"
+
+    def fake_fail(url, filename):
+        Path(filename).write_bytes(b"partial")
+        raise RuntimeError("truncated download")
+
+    monkeypatch.setattr(build_sample.urllib.request, "urlretrieve", fake_fail)
+    with pytest.raises(RuntimeError, match="truncated download"):
+        build_sample._download_tile("https://example.invalid/tile.tif", dest)
+    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
+
+    def fake_ok(url, filename):
+        Path(filename).write_bytes(b"complete")
+
+    monkeypatch.setattr(build_sample.urllib.request, "urlretrieve", fake_ok)
+    build_sample._download_tile("https://example.invalid/tile.tif", dest)
+    assert dest.read_bytes() == b"complete"
+    assert list(tmp_path.iterdir()) == [dest]

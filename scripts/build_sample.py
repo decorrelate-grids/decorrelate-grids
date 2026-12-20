@@ -9,6 +9,7 @@ Requires the optional `sample-builder` dependency (`rasterio`):
 import argparse
 import hashlib
 import math
+import os
 import sys
 import tempfile
 import urllib.request
@@ -61,6 +62,19 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _download_tile(url: str, dest: Path) -> None:
+    """Download a tile to a temp file in dest.parent and atomically rename into place."""
+    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".part")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        urllib.request.urlretrieve(url, tmp_path)
+        os.replace(tmp_path, dest)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def build_copernicus_netcdf(
     bbox: tuple[float, float, float, float],
     output_path: Path,
@@ -86,7 +100,7 @@ def build_copernicus_netcdf(
             dest = work_dir / fname
             if not dest.exists():
                 print(f"Downloading {url} -> {dest}")
-                urllib.request.urlretrieve(url, dest)
+                _download_tile(url, dest)
             local_files.append(dest)
 
         datasets = [rasterio.open(path) for path in local_files]
