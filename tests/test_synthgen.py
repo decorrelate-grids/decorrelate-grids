@@ -160,6 +160,19 @@ def test_nan_masks(nan_mode):
     if nan_mode != "sea":
         assert np.any(np.isnan(A.values))
         assert np.array_equal(np.isnan(A.values), np.isnan(B.values))
+    else:
+        _, B_ref, _ = synthgen(
+            shape=(40, 40),
+            c0=lambda x, y: np.zeros_like(x),
+            nan_fraction=0.0,
+            seed=5,
+        )
+        sea = B_ref.values <= 0.0
+        assert np.any(sea)
+        assert np.all(np.isnan(A.values[sea]))
+        assert np.all(np.isnan(B.values[sea]))
+        assert not np.any(np.isnan(A.values[~sea]))
+        assert not np.any(np.isnan(B.values[~sea]))
     assert np.array_equal(gt["valid_mask"].values, ~(np.isnan(A.values) | np.isnan(B.values)))
 
     A_only, B_clean, gt_a = synthgen(shape=(30, 30), nan_fraction=0.25, nan_mode="random", nan_target="A", seed=5)
