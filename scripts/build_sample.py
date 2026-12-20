@@ -67,6 +67,7 @@ def _download_tile(url: str, dest: Path) -> None:
     fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".part")
     os.close(fd)
     tmp_path = Path(tmp_name)
+    os.chmod(tmp_path, 0o644)
     try:
         urllib.request.urlretrieve(url, tmp_path)
         os.replace(tmp_path, dest)
