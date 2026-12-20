@@ -254,11 +254,19 @@ def test_copernicus_pooch_fetch_mocked(tmp_path, monkeypatch):
     assert A.attrs["attribution"] == COPERNICUS_ATTRIBUTION_GLO90
 
 
-def test_copernicus_unconfigured_preset_raises(monkeypatch):
+@pytest.mark.parametrize(
+    ("url", "known_hash"),
+    [
+        (None, None),
+        ("https://example.invalid/copernicus_preset_glo90.nc", None),
+        (None, "sha256:0000"),
+    ],
+)
+def test_copernicus_unconfigured_preset_raises(monkeypatch, url, known_hash):
     monkeypatch.setitem(
         COPERNICUS_PRESETS,
         "preset",
-        {**COPERNICUS_PRESETS["preset"], "url": None, "known_hash": None},
+        {**COPERNICUS_PRESETS["preset"], "url": url, "known_hash": known_hash},
     )
     with pytest.raises(RuntimeError, match="build_sample.py"):
         synthgen(source="copernicus")

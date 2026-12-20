@@ -122,9 +122,9 @@ def fetch_copernicus_sample(
         raise ValueError(f"Unknown Copernicus preset {region!r}. Available presets: {available}.")
 
     preset = COPERNICUS_PRESETS[region]
-    if not preset["url"]:
+    if not preset["url"] or not preset["known_hash"]:
         raise RuntimeError(
-            f"Remote URL for Copernicus preset {region!r} is not configured yet. "
+            f"Remote URL and known_hash for Copernicus preset {region!r} are not configured yet. "
             "Generate a local NetCDF crop with scripts/build_sample.py and pass "
             "dem_path='/path/to/copernicus_preset_glo90.nc'."
         )
