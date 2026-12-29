@@ -83,6 +83,12 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
     windowing and edge parameters, number of processes.
     """
 
+    # Window slices below index rows (y) first and columns (x) second.
+    if A.dims != ("y", "x") or B.dims != ("y", "x") or A.shape != B.shape:
+        raise ValueError("Expected matching two-dimensional grids with dimensions (y, x)")
+    if min(A.shape) < 2:
+        raise ValueError("Grid spacing requires at least two coordinates per axis")
+
     if window_halfwidth_x is None:
         raise ValueError()
     if window_halfwidth_y is None:
@@ -97,12 +103,12 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
     # grid intervals: assert for (close) equality of min and max interval
     # testing grid A is enough, since we already tested for 'same sampled coords'
 
-    A_x_int = np.diff(A.x.values)
+    A_x_int = np.diff(A.x.values.astype(float))
     A_x_int_range = (A_x_int.min(), A_x_int.max())
     if not np.isclose(A_x_int_range[0], A_x_int_range[1]):
         raise ValueError("Grid sampling along x is not constant")
 
-    A_y_int = np.diff(A.y.values)
+    A_y_int = np.diff(A.y.values.astype(float))
     A_y_int_range = (A_y_int.min(), A_y_int.max())
     if not np.isclose(A_y_int_range[0], A_y_int_range[1]):
         raise ValueError("Grid sampling along y is not constant")
@@ -134,9 +140,17 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
         )
 
     if not global_regression:
-        # grid intervals
-        x_int = A_x_int_range[0]
-        y_int = A_y_int_range[0]
+        if any(not np.isfinite(w) or w < 0
+               for w in (window_halfwidth_x, window_halfwidth_y)):
+            raise ValueError("Window halfwidths must be finite and non-negative")
+        if edge_width_x_i < 0 or edge_width_y_i < 0:
+            raise ValueError("Edge widths must be non-negative")
+
+        # Spacing is a length, regardless of the storage direction of either axis.
+        x_int = np.abs(A_x_int).min()
+        y_int = np.abs(A_y_int).min()
+        if not (0 < x_int < np.inf and 0 < y_int < np.inf):
+            raise ValueError("Grid spacing must be finite and non-zero")
 
         # window half width from units to number-of-nodes
         window_halfwidth_x_i = round(window_halfwidth_x / x_int)
@@ -150,14 +164,13 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
         # mask nan elements in A or B
         discard = np.logical_or(np.isnan(A), np.isnan(B))
         # mask edge elements
-        # x, left edge
-        discard[:, 0:edge_fullwidth_x_i] = True
-        # x, right edge
-        discard[:, -edge_fullwidth_x_i:] = True
-        # y, bottom edge
-        discard[0:edge_fullwidth_y_i, :] = True
-        # y, top edge
-        discard[-edge_fullwidth_y_i:, :] = True
+        # A trailing slice starting at -0 would discard the whole axis.
+        if edge_fullwidth_x_i:
+            discard[:, :edge_fullwidth_x_i] = True
+            discard[:, -edge_fullwidth_x_i:] = True
+        if edge_fullwidth_y_i:
+            discard[:edge_fullwidth_y_i, :] = True
+            discard[-edge_fullwidth_y_i:, :] = True
 
         # get indices in a (m, n) fashion of not-to-be-discarded points
         # to center each rolling linreg on
@@ -165,6 +178,10 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
 
         if small_scale_n is not None:
             valid_elements_idx = valid_elements_idx[:small_scale_n, :]
+
+        # No valid centres: keep the NaN-filled output without starting a pool.
+        if len(valid_elements_idx) == 0:
+            return out
 
         # number of elements in window, used for ratio of non-NaN samples in window
         window_size = (window_halfwidth_x_i * 2 + 1) * (window_halfwidth_y_i * 2 + 1)
