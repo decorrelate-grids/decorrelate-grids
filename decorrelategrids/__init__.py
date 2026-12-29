@@ -21,14 +21,17 @@ def main():
     (
         parsed_args["window_halfwidth_x"],
         parsed_args["window_halfwidth_y"],
-        parsed_args["window_aspect_ratio"]) = window_halfwidths_from_args(**parsed_args)
+        parsed_args["window_aspect_ratio"]) = window_halfwidths_from_args(
+            parsed_args["window_halfwidth_x"],
+            parsed_args["window_halfwidth_y"],
+            parsed_args["window_aspect_ratio"])
 
     if not parsed_args["split_out_files"]:
         raise NotImplementedError()  # TODO: implement one-file output
 
     # window half widths as string in filenames
     if parsed_args["metanames"]:
-        if parsed_args["global_flag"]:
+        if parsed_args["global_regression"]:
             windows_halfwidths_str = "GLOBAL_"
         elif parsed_args["window_aspect_ratio"] is None:
             # x and y sizes
@@ -44,7 +47,7 @@ def main():
     # output path for output grids
     if parsed_args["output_path"] is None:
         # default to path to A
-        out_dirname = parsed_args["A_filename"].resolve().parents[0]
+        out_dirname = Path(parsed_args["A_filename"]).resolve().parent
     else:
         out_dirname = Path(parsed_args["output_path"])
     if not out_dirname.exists():
@@ -63,8 +66,16 @@ def main():
     B = xr.load_dataarray(parsed_args["B_filename"])
 
     # linreg call here
-    out = regression(A=A, B=B,
-                     out_history=out_history, **parsed_args)
+    out = regression(
+        A=A, B=B, out_history=out_history,
+        window_halfwidth_x=parsed_args["window_halfwidth_x"],
+        window_halfwidth_y=parsed_args["window_halfwidth_y"],
+        edge_width_x_i=parsed_args["edge_width_x_i"],
+        edge_width_y_i=parsed_args["edge_width_y_i"],
+        global_regression=parsed_args["global_regression"],
+        small_scale_n=parsed_args["small_scale_n"],
+        n_processes=parsed_args["n_processes"],
+        minpoints=parsed_args["minpoints"])
 
     # default prefix of output filenames: stem of A grid
     if parsed_args["out_basename_prefix"] is None:

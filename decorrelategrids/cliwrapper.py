@@ -24,7 +24,7 @@ def parse_arguments():
                     + " with the same x, y intervals). "
                     + "Other returned grids are: rvalue, pvalue, c1 std error, c0 std error "
                     + "(see documentation of scipy.stats.linregress), "
-                    + "the number of non-nan points in each window and the non-nan/total points ratio. "
+                    + "the number of finite pairs in each window and their fraction of the window. "
                     + "All the returned grids have the same size and interval of grids A, B. "
                     + "The default form of the output grid files is: {path and stem of file A}_linreg_c0.grd "
                     + "(e.g. for c0)."
@@ -85,8 +85,8 @@ def parse_arguments():
             "metavar": "MIN_POINTS",
             "type": int,
             "default": 2,
-            "help": "do not perform regression on node if the rolling window "
-                    + "contains less than MIN_POINTS non-NaN points"
+            "help": "require at least MIN_POINTS finite pairs per window or global fit "
+                    + "(default and minimum: 2)"
         },
         # switch: parameter metadata in output filename(s)
         "--metanames": {

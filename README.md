@@ -104,6 +104,19 @@ A Conda [`environment.yml`](./environment.yml) is also provided.
 decorrelategrids -h
 ```
 
+For example, to fit unwrapped phase (A, radians) against elevation (B, metres)
+using a window half-width of 400 grid units and at least 20 finite pairs:
+
+```bash
+decorrelategrids phase.grd elevation.grd 400 --minpoints 20 --split_out_files
+```
+
+The slope has units of radians per metre. Earlier versions fitted B against A.
+If you swapped the inputs to work around this, restore the documented order.
+With fewer than the requested pairs (default 2) or constant B, the fit fields
+are NaN. The count (`np`) and fraction (`nr`) still describe sample coverage
+at evaluated centres. The same threshold applies to a global fit.
+
 ## Roadmap
 
 This is currently at a working, but early stage.

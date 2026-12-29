@@ -10,48 +10,52 @@ import xarray as xr
 from scipy.stats import linregress
 
 
-def wrap_linregress(a, b):
+def wrap_linregress(a, b, minpoints=2):
     """
-    Call scipy.stats.linregress() on two vectors a (linregress x) and b (linregress y), then return the regression results
-    in a dict - to be then used to populate the regression output.
-    This serves as a placeholder to implement different (or any) regression methods,
-    converting the returned output to the dict used here.
+    Fit A = c0 + c1 * B on paired samples. Retain the sample count
+    even when there are too few pairs or the predictor is constant.
     """
-    # nan discarding
-    no_nan = np.logical_not(
-        np.logical_or(np.isnan(a), np.isnan(b))
-    )
+    paired = np.isfinite(a) & np.isfinite(b)
+    count = np.count_nonzero(paired)
+    x = b[paired]
+    if count < minpoints or x.min() == x.max():
+        return {
+            'c0': np.nan, 'c1': np.nan,
+            'rv': np.nan, 'pv': np.nan,
+            'c0_stderr': np.nan, 'c1_stderr': np.nan,
+            'no_nan_count': count}
 
-    result = linregress(x=a[no_nan], y=b[no_nan])
+    result = linregress(x=x, y=a[paired])
     return {
         'c0': result.intercept, 'c1': result.slope,
         'rv': result.rvalue, 'pv': result.pvalue,
         'c0_stderr': result.intercept_stderr, 'c1_stderr': result.stderr,
-        'no_nan_count': np.count_nonzero(no_nan)}
+        'no_nan_count': count}
 
 
-def rolling_linregress(a, b, e_i, hw_y_i, hw_x_i):
+def rolling_linregress(a, b, e_i, hw_y_i, hw_x_i, minpoints=2):
     """
     Perform the window extraction and call the linear regression wrapper on the subarray (rolling window).
-    Note that there is no assertion for 'not enough non-nan samples' here, this is left to linregress.
 
     Parameters
     ----------
     a : numpy.ndarray
         Array of the dependent variable A (A = f(B))
     b : numpy.ndarray
-        Array of the dependent independent B
+        Array of the independent variable B
     e_i : tuple
         A tuple of two integers representing the central coordinates (row, column) of the submatrices
     hw_y_i : int
-        Half-width of the window in the column direction
+        Half-width along y (rows)
     hw_x_i : int
-        Half-width of the window in the row direction
+        Half-width along x (columns)
+    minpoints : int
+        Minimum number of finite pairs required to fit a window.
 
     Returns
     -------
     tuple
-        A tuple with regression results (A = c0 * B + c1) and statistics
+        A tuple with regression results (A = c0 + c1 * B) and statistics
         c0 : float
             Intercept of the linear regression
         c1 : float
@@ -65,28 +69,34 @@ def rolling_linregress(a, b, e_i, hw_y_i, hw_x_i):
         c1_stderr : float
             Standard error of the slope.
         w_no_nan_count : int
-            Count of non-NaN elements in the window
+            Count of finite pairs in the window
     """
     w_a = a[e_i[0] - hw_y_i: e_i[0] + hw_y_i + 1, e_i[1] - hw_x_i: e_i[1] + hw_x_i + 1]
     w_b = b[e_i[0] - hw_y_i: e_i[0] + hw_y_i + 1, e_i[1] - hw_x_i: e_i[1] + hw_x_i + 1]
 
-    r = wrap_linregress(a=w_a, b=w_b)
+    r = wrap_linregress(a=w_a, b=w_b, minpoints=minpoints)
 
     return r["c0"], r["c1"], r["rv"], r["pv"], r["c0_stderr"], r["c1_stderr"], r["no_nan_count"]
 
 
 def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
                edge_width_x_i=0, edge_width_y_i=0,
-               global_regression=False, out_history=None, small_scale_n=None, n_processes=1):
+               global_regression=False, out_history=None, small_scale_n=None, n_processes=1,
+               minpoints=2):
     """
     Call the rolling regression, provided with the two dataarrays,
     windowing and edge parameters, number of processes.
+    minpoints is the minimum number of finite pairs for a local or global fit.
+    Counts and ratios remain available when the fit is undefined.
     """
 
     if window_halfwidth_x is None:
         raise ValueError()
     if window_halfwidth_y is None:
         window_halfwidth_y = window_halfwidth_x
+
+    if not isinstance(minpoints, (int, np.integer)) or minpoints < 2:
+        raise ValueError("minpoints must be an integer of at least 2")
 
     # assert for same sampling on A, B grids
     if not np.all(np.isclose(A.x.values, B.x.values)):
@@ -119,8 +129,8 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
         "pv": "p-value of regression",
         "se": "Standard error of slope",
         "ie": "Standard error of intercept",
-        "np": "Number of non-nan points in rolling regression window",
-        "nr": "Ratio of non-nan points and total number of points in window",
+        "np": "Number of finite pairs in rolling regression window",
+        "nr": "Ratio of finite pairs and total number of points in window",
     }
     out = {}
     for key, value in out_titles.items():
@@ -147,8 +157,8 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
         edge_fullwidth_y_i = edge_width_y_i + window_halfwidth_y_i
 
         # create a "discard this element mask"
-        # mask nan elements in A or B
-        discard = np.logical_or(np.isnan(A), np.isnan(B))
+        # mask non-finite elements in A or B
+        discard = ~np.isfinite(A) | ~np.isfinite(B)
         # mask edge elements
         # x, left edge
         discard[:, 0:edge_fullwidth_x_i] = True
@@ -185,7 +195,7 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
                     out["np"]["np"][element[0], element[1]]) = rolling_linregress(
                     a=A.to_numpy(), b=B.to_numpy(), e_i=element,
                     hw_x_i=window_halfwidth_x_i,
-                    hw_y_i=window_halfwidth_y_i)
+                    hw_y_i=window_halfwidth_y_i, minpoints=minpoints)
         else:
             pool = mp.Pool(n_processes)
             for element in valid_elements_idx:
@@ -201,12 +211,12 @@ def regression(A, B, window_halfwidth_x=None, window_halfwidth_y=None,
                     kwds={
                         'a': A.to_numpy(), 'b': B.to_numpy(), 'e_i': element,
                         'hw_x_i': window_halfwidth_x_i,
-                        'hw_y_i': window_halfwidth_y_i})
+                        'hw_y_i': window_halfwidth_y_i, 'minpoints': minpoints})
 
         # no_nan : window size ratio
         out["nr"]["nr"] = out["np"]["np"] / window_size
     else:  # global regression
-        r = wrap_linregress(a=A.to_numpy(), b=B.to_numpy())
+        r = wrap_linregress(a=A.to_numpy(), b=B.to_numpy(), minpoints=minpoints)
         # no_nan : global size ratio
         no_nan_ratio = r["no_nan_count"] / A.size
         out_shape = A.shape
